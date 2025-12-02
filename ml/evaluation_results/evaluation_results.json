@@ -1,0 +1,51 @@
+{
+  "evaluation_timestamp": "2025-11-26T00:33:49.339353",
+  "test_set_size": 395341,
+  "anomaly_detection": {
+    "total_events": 393341,
+    "anomalies_detected": 39333,
+    "anomaly_rate": 0.09999720344433964,
+    "normal_events": 354008,
+    "score_statistics": {
+      "mean": -0.5134736838983077,
+      "std": 0.04970283876505465,
+      "min": -0.7071628161972827,
+      "max": -0.41902701522255326,
+      "median": -0.5083869072427905
+    }
+  },
+  "risk_scoring": {
+    "mean_risk_score": 34.477844923361666,
+    "std_risk_score": 16.97217027779707,
+    "min_risk_score": 25.0,
+    "max_risk_score": 88.0,
+    "median_risk_score": 25.0,
+    "category_distribution": {
+      "low": 300242,
+      "medium": 71073,
+      "high": 22026
+    },
+    "by_severity": {
+      "low": {
+        "mean": 25.71438373045743,
+        "std": 1.2778155247732368,
+        "count": 300242
+      },
+      "medium": {
+        "mean": 55.61428390528049,
+        "std": 1.210589781713031,
+        "count": 71073
+      },
+      "high": {
+        "mean": 85.73222555162081,
+        "std": 1.2886418389270766,
+        "count": 22026
+      }
+    }
+  },
+  "model_info": {
+    "models_dir": "ml/models",
+    "anomaly_detector_loaded": true,
+    "risk_scorer_loaded": true
+  }
+}

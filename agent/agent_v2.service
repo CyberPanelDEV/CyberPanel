@@ -1,0 +1,40 @@
+[Unit]
+Description=Insider Threat Detection Agent v2.0
+Documentation=https://github.com/your-org/insider-threat-server
+After=network.target auditd.service rsyslog.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/insider-threat-agent/agent
+ExecStart=/usr/bin/python3 /opt/insider-threat-agent/agent/agent_v2.py --config /opt/insider-threat-agent/agent/config.yaml
+ExecReload=/bin/kill -HUP $MAINPID
+
+# Restart policy
+Restart=always
+RestartSec=10
+StartLimitInterval=200
+StartLimitBurst=5
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=insider-threat-agent
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/insider-threat-agent /var/log/insider-threat-agent /var/log
+ReadOnlyPaths=/etc /var/log/auth.log /var/log/audit /var/log/syslog
+
+# Resource limits
+LimitNOFILE=4096
+MemoryMax=512M
+CPUQuota=80%
+
+[Install]
+WantedBy=multi-user.target

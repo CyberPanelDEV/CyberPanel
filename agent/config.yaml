@@ -1,0 +1,373 @@
+# Insider Threat Detection Agent - Configuration
+# Production-grade host-based security monitoring configuration
+#
+# ============================================================================
+# DYNAMIC VARIABLES - Automatically resolved at runtime
+# ============================================================================
+# You can use these variables anywhere in the config file:
+#
+#   ${HOSTNAME} or ${hostname}     - System hostname (e.g., "kali", "ubuntu-server")
+#   ${DEVICE_NAME} or ${device_name} - Device name from config.device.name, or hostname if empty
+#   ${CWD} or ${cwd}                - Current working directory where agent runs
+#   ${HOME} or ${home}              - User home directory (e.g., "/home/kali")
+#   ${CONFIG_DIR} or ${config_dir}  - Directory where config.yaml is located
+#   ${USER} or ${user}              - Current username
+#
+# Examples:
+#   client_cert: "certs/clients/${HOSTNAME}/client.crt"
+#     → Resolves to: "certs/clients/kali/client.crt" (if hostname is "kali")
+#
+#   client_cert: "certs/clients/${DEVICE_NAME}/client.crt"
+#     → Uses device.name if set, otherwise uses hostname
+#
+#   queue_file: "${CWD}/queue.db"
+#     → Resolves to: "/home/kali/insider-threat-agent/queue.db"
+#
+#   file: "${HOME}/agent.log"
+#     → Resolves to: "/home/kali/agent.log"
+#
+# ============================================================================
+
+# Server connection settings
+server:
+  url: "https://192.168.1.8"  # Monitoring server URL
+  mtls:
+    # Certificate paths - use ${HOSTNAME} or ${DEVICE_NAME} for device-specific certs
+    ca_cert: "certs/ca.crt"  # Relative to config directory or CWD
+    client_cert: "certs/clients/${DEVICE_NAME}/client.crt"  # Auto-resolves device name
+    client_key: "certs/clients/${DEVICE_NAME}/client.key"   # Auto-resolves device name
+  timeout: 30
+  retry:
+    max_attempts: 5
+    initial_backoff: 2
+    max_backoff: 300
+    exponential_base: 2
+
+# Device identification
+device:
+  name: ""  # Leave empty to auto-detect from hostname, or set custom name like "kaliVM"
+  tags: ["production", "linux", "kali"]  # Custom tags for grouping
+
+# Log sources to monitor
+log_sources:
+  auth:
+    path: "/var/log/auth.log"
+    enabled: true
+    parse_format: "auth"
+
+  audit:
+    path: "/var/log/audit/audit.log"
+    enabled: true
+    parse_format: "audit"
+    fallback_enabled: true  # Continue if file doesn't exist
+
+  syslog:
+    path: "/var/log/syslog"
+    enabled: true
+    parse_format: "syslog"
+
+  kern:
+    path: "/var/log/kern.log"
+    enabled: true
+    parse_format: "kern"
+    fallback_enabled: true
+
+  ufw:
+    path: "/var/log/ufw.log"
+    enabled: true
+    parse_format: "ufw"
+    fallback_enabled: true
+
+  fail2ban:
+    path: "/var/log/fail2ban.log"
+    enabled: true
+    parse_format: "fail2ban"
+    fallback_enabled: true
+
+  # Per-user bash history monitoring
+  bash_history:
+    enabled: true
+    scan_interval: 60  # seconds
+    users:
+      - "root"
+      - "${USER}"  # Current user (if running as non-root)
+      # Add more users as needed (e.g., "kali", "admin")
+    global_history: "/var/log/bash_history"  # If centralized logging enabled
+
+# File system monitoring (inotify)
+filesystem_monitoring:
+  enabled: true
+  watch_paths:
+    - path: "/etc"
+      recursive: false
+      events: ["modify", "create", "delete"]
+      critical_files:
+        - "/etc/passwd"
+        - "/etc/shadow"
+        - "/etc/sudoers"
+        - "/etc/ssh/sshd_config"
+        - "/etc/rsyslog.conf"
+        - "/etc/audit/auditd.conf"
+
+    - path: "/root/.ssh"
+      recursive: true
+      events: ["modify", "create", "delete"]
+
+    - path: "/home"
+      recursive: false
+      events: ["create", "delete"]
+      exclude_patterns: ["*.tmp", "*.swp", ".cache/*"]
+
+    - path: "/tmp"
+      recursive: false
+      events: ["create"]
+      # Watch for suspicious scripts, binaries
+      suspicious_extensions: [".sh", ".py", ".elf", ".bin"]
+
+    - path: "/var/spool/cron"
+      recursive: true
+      events: ["modify", "create", "delete"]
+
+# Process monitoring
+process_monitoring:
+  enabled: true
+  sources:
+    - "auditd"  # Primary: parse audit.log for execve events
+    - "proc"    # Fallback: poll /proc for new processes
+  poll_interval: 5  # seconds (if using proc fallback)
+
+  # Suspicious process patterns
+  suspicious_commands:
+    - "nc"
+    - "netcat"
+    - "ncat"
+    - "/dev/tcp"
+    - "/dev/udp"
+    - "msfvenom"
+    - "meterpreter"
+    - "empire"
+    - "covenant"
+    - "mimikatz"
+    - "bloodhound"
+
+  # Suspicious arguments/patterns
+  suspicious_patterns:
+    - "bash -i"
+    - "sh -i"
+    - "/bin/bash -c"
+    - "/bin/sh -c"
+    - "python -c"
+    - "perl -e"
+    - "ruby -e"
+    - "php -r"
+    - "curl.*\\| *bash"
+    - "wget.*\\| *sh"
+    - "exec\\(.*socket"
+    - "subprocess.*shell=True"
+
+# Network monitoring
+network_monitoring:
+  enabled: true
+  sources:
+    - "syslog"      # Parse UFW logs
+    - "connections" # Poll active connections via ss/netstat
+  poll_interval: 30  # seconds
+
+  # Suspicious ports
+  suspicious_ports:
+    outbound: [4444, 4445, 5555, 8888, 31337, 1337]
+    inbound: [23, 135, 139, 445]  # Telnet, RPC, SMB
+
+  # IP reputation (simple local list)
+  blocklist_ips:
+    - "203.0.113.0/24"  # Example bad subnet
+
+  allowlist_ips:
+    - "127.0.0.1"
+    - "192.168.0.0/16"
+    - "10.0.0.0/8"
+
+# Detection thresholds and time windows
+detection:
+  # Failed authentication thresholds
+  failed_auth:
+    threshold: 3
+    window_seconds: 60
+    severity: "high"
+
+  # Repeated failed sudo
+  failed_sudo:
+    threshold: 3
+    window_seconds: 60
+    severity: "high"
+
+  # Multiple SSH sessions from same user
+  concurrent_ssh:
+    threshold: 5
+    severity: "medium"
+
+  # Rapid file operations (ransomware detection)
+  rapid_file_ops:
+    threshold: 100  # files
+    window_seconds: 10
+    operations: ["delete", "modify", "rename"]
+    severity: "high"
+
+  # Data exfiltration volume
+  data_exfil:
+    threshold_mb: 100
+    window_seconds: 60
+    severity: "high"
+
+  # Privilege escalation
+  privilege_escalation:
+    unexpected_uid_change: "high"
+    sudo_success_non_admin: "high"
+    setuid_binary_exec: "medium"
+
+  # Lateral movement
+  new_service_install: "medium"
+  cron_modification: "high"
+  systemd_unit_creation: "medium"
+
+  # Command patterns
+  dangerous_commands:
+    severity: "high"
+    patterns:
+      - "rm -rf /"
+      - "dd if=/dev/zero"
+      - "mkfs\\."
+      - ":(){ :|:& };"  # Fork bomb
+      - "chmod 777 -R /"
+
+  # Account tampering
+  user_add: "medium"
+  user_delete: "high"
+  password_change: "medium"
+  sudoers_modify: "high"
+
+  # Security tool tampering
+  security_tampering:
+    severity: "high"
+    targets:
+      - "auditd"
+      - "rsyslog"
+      - "fail2ban"
+      - "ufw"
+      - "iptables"
+
+# Event enrichment
+enrichment:
+  enabled: true
+
+  # File hashing
+  hash_executables: true
+  hash_algorithm: "sha256"
+
+  # Reverse DNS for IPs
+  reverse_dns: true
+  dns_cache_ttl: 3600
+
+  # GeoIP (if mmdb available)
+  geoip:
+    enabled: false
+    database: "/usr/share/GeoIP/GeoLite2-City.mmdb"
+
+  # Process ancestry
+  process_tree: true
+  max_ancestors: 5
+
+# Event batching and transmission
+transmission:
+  batch_size: 50
+  flush_interval: 5  # seconds
+  max_queue_size: 10000
+
+  # Persistent queue
+  persistence:
+    enabled: true
+    # Queue file - tries /var/lib first, falls back to ${CWD}/queue.db if not writable
+    queue_file: ""  # Empty = auto-detect (tries /var/lib/insider-threat-agent/queue.db, then ${CWD}/queue.db)
+    max_disk_mb: 100
+
+# Deduplication
+deduplication:
+  enabled: true
+  window_seconds: 10
+  hash_fields: ["event_type", "user", "message", "dest_ip"]
+  keep_counter: true  # Track how many times deduplicated
+
+# Alerting (for HIGH severity)
+alerting:
+  enabled: true
+  immediate_alert_severity: ["high"]
+  alert_endpoint: "/api/alerts"  # Alternative endpoint for urgent alerts
+  alert_retry: 3
+
+# Baseline & anomaly detection
+baseline:
+  enabled: true
+  learning_period_hours: 24
+  # Baseline file - tries /var/lib first, falls back to ${CWD}/baseline.json
+  baseline_file: ""  # Empty = auto-detect (tries /var/lib/insider-threat-agent/baseline.json, then ${CWD}/baseline.json)
+
+  # Track normal patterns
+  track_patterns:
+    - "user_login_times"
+    - "user_login_ips"
+    - "common_processes"
+    - "typical_network_connections"
+
+  # Anomaly thresholds
+  anomaly_score_threshold: 0.7  # 0-1, higher = more anomalous
+
+# Performance & resource limits
+performance:
+  max_memory_mb: 512
+  max_file_handles: 1024
+  thread_pool_size: 10
+
+  # Rate limiting (prevent DoS if compromised)
+  max_events_per_second: 1000
+  burst_allowance: 5000
+
+# Logging & debugging
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  file: "agent.log"  # Relative to ${CWD} or ${CONFIG_DIR}
+  max_size_mb: 50
+  backup_count: 5
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+  # Debug mode
+  debug_mode: false
+  debug_output: "/tmp/agent_debug.log"  # Or use "${HOME}/agent_debug.log" for user-specific location
+
+# Testing & simulation
+testing:
+  test_mode: false  # Set to true for simulation mode
+  simulate_events: false
+  test_event_rate: 10  # events per second in test mode
+
+# Security & hardening
+security:
+  verify_ssl: true
+  min_tls_version: "1.2"
+
+  # Agent self-protection
+  tamper_detection: true
+  config_checksum: ""  # Auto-calculated on start
+
+  # Privilege dropping (if started as root)
+  drop_privileges: false  # Keep false if need to read protected logs
+  run_as_user: "nobody"
+  run_as_group: "nogroup"
+
+# Feature flags
+features:
+  inotify_monitoring: true
+  auditd_integration: true
+  network_monitoring: true
+  process_monitoring: true
+  usb_detection: true
+  kernel_module_detection: true

@@ -1,0 +1,19 @@
+{
+  "is_valid": true,
+  "errors": [],
+  "warnings": [],
+  "stats": {
+    "total_records": 393341,
+    "unique_users": 1666,
+    "unique_event_types": 5,
+    "date_range": {
+      "start": "2025-02-02 00:00:00",
+      "end": "2025-07-31 00:00:00"
+    },
+    "severity_distribution": {
+      "low": 300242,
+      "medium": 71073,
+      "high": 22026
+    }
+  }
+}

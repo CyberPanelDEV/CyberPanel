@@ -1,0 +1,21 @@
+{
+  "is_valid": true,
+  "errors": [],
+  "warnings": [
+    "Column timestamp has 2000 null values (100.0%)",
+    "Found 2000 invalid timestamps"
+  ],
+  "stats": {
+    "total_records": 2000,
+    "unique_users": 53,
+    "unique_event_types": 6,
+    "date_range": {
+      "start": "NaT",
+      "end": "NaT"
+    },
+    "severity_distribution": {
+      "low": 1463,
+      "medium": 537
+    }
+  }
+}
